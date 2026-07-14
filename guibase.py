@@ -97,7 +97,13 @@ class BaseGui:
             options['projmat'] = nrtools.perspMatFovLH(
                 self.fov, self.scrWidth, self.scrHeight, self.nearDist, self.farDist)
 
-        paths = [os.path.join(self.directory, name.name) for name in self.files]
+        if self.files:
+            paths = [os.path.join(self.directory, name.name) for name in self.files]
+        elif self.filepath:
+            paths = [self.filepath]
+        else:
+            self.report({'ERROR'}, '未选择文件')
+            return {'CANCELLED'}
 
         options['texMode'] = str(self.texturingTab)
         options['texCoordAttribName'] = self.texCoordAttribName
@@ -193,7 +199,13 @@ class BaseGuiPreVs:
         options = {}
         options['logger'] = nrfile.Logger()
 
-        paths = [os.path.join(self.directory, name.name) for name in self.files]
+        if self.files:
+            paths = [os.path.join(self.directory, name.name) for name in self.files]
+        elif self.filepath:
+            paths = [self.filepath]
+        else:
+            self.report({'ERROR'}, '未选择文件')
+            return {'CANCELLED'}
 
         options['vertexLayoutTab'] = str(self.vertexLayoutTab)
         options['texMode'] = str(self.texturingTab)

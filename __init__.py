@@ -8,7 +8,7 @@ sys.path.append(os.path.dirname(__file__))
 bl_info = {
     "name": "Ninja Ripper 2 导入工具（增强版）",
     "author": "Rustem Fasikhov (blackninja)",
-    "version": (1, 1, 1),
+    "version": (1, 1, 2),
     "blender": (2, 80, 0),
     "location": "File > Import > Ninja Ripper 2 / View3D > Sidebar > NR",
     "description": "导入 Ninja Ripper 2 模型，支持 N 面板快捷操作",
@@ -20,6 +20,7 @@ if "gui" in locals():
     importlib.reload(gui)
 
 from . import gui
+from bpy_extras.io_utils import ImportHelper
 
 
 def menu_func(self, context):
@@ -64,7 +65,20 @@ class VIEW3D_PT_nr_enhanced_panel(bpy.types.Panel):
         col.label(text="插件 v1.1.1")
 
 
+
+# 拖放导入：从外部直接拖 .nr 文件到 Blender 窗口即可导入
+class NR_FH_drop(bpy.types.FileHandler):
+    bl_idname = "NR_FH_drop"
+    bl_label = "Ninja Ripper 2 拖放导入"
+    bl_import_operator = "import_mesh.nr_enhanced"
+    bl_file_extensions = ".nr"
+
+    @classmethod
+    def poll_drop(cls, context):
+        return context.area is not None
+
 classes = [
+    NR_FH_drop,
     gui.IMPORT_MESH_OT_nr,
     gui.IMPORT_MESH_OT_nr_prevs,
     VIEW3D_PT_nr_enhanced_panel,
