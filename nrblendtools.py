@@ -125,7 +125,9 @@ class MaterialCache(object):
         mat = bpy.data.materials.new(matName)
         mat.use_nodes = True
         baseColorConnected = False
-        bsdf = mat.node_tree.nodes["Principled BSDF"]
+        bsdf = mat.node_tree.nodes.get("Principled BSDF")
+        if bsdf is None:
+            bsdf = mat.node_tree.nodes.new("ShaderNodeBsdfPrincipled")
         for i, ib in enumerate(imgObjList):
             b = int(str(i / 3)[:1]) + 1
             texImage = mat.node_tree.nodes.new('ShaderNodeTexImage')
