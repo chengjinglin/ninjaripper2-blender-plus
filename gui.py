@@ -1,10 +1,10 @@
 import bpy
+import os
 from bpy.props import *
 from bpy_extras.io_utils import ImportHelper
 
 import guibase
 import nrtools
-
 
 
 class IMPORT_MESH_OT_nr(bpy.types.Operator, ImportHelper, guibase.BaseGui):
@@ -19,8 +19,8 @@ class IMPORT_MESH_OT_nr(bpy.types.Operator, ImportHelper, guibase.BaseGui):
         name="几何参数",
         default='MANUAL',
         description="反向投影参数设置",
-        items=[('MANUAL', "Manual", "Manual parameters of projection transform"),
-               ('PROJMAT', "Matrix", "Exact projection matrix (from ripper log)"),
+        items=[('MANUAL', "手动", "手动设置投影变换参数"),
+               ('PROJMAT', "矩阵", "使用精确投影矩阵（来自 Ripper 日志）"),
               ],
     )
     scrWidth: FloatProperty(name="屏幕宽度", description="屏幕宽度（像素）", default=1024.0, min=1.0)
@@ -34,11 +34,11 @@ class IMPORT_MESH_OT_nr(bpy.types.Operator, ImportHelper, guibase.BaseGui):
         name="纹理参数",
         description="纹理坐标参数",
         default='AUTO',
-        items=[('AUTO', "Auto", "Auto texture coordinates"),
-               ('TEXCOORDBYNAME', "TexCoord by name", "Manual TEXCOORD name"),
-               ('SCATTERTEXCOORD', "TexCoord in multi attributes", "TexCoord in multi attributes"),
-               ('EXTRA_TEXCOORDBYNAME', "TexCoord by name from PreVS (T-Pose)", "Manual TEXCOORD name from PreVS (T-Pose)"),
-               ('EXTRA_SCATTERTEXCOORD', "TexCoord in multi attributes from PreVS (T-Pose)", "TexCoord in multi attributes PreVS (T-Pose)"),
+        items=[('AUTO', "自动", "自动纹理坐标"),
+               ('TEXCOORDBYNAME', "按名称找纹理坐标", "手动指定 TEXCOORD 属性名"),
+               ('SCATTERTEXCOORD', "分散纹理坐标", "多属性中的纹理坐标"),
+               ('EXTRA_TEXCOORDBYNAME', "从 PreVS 按名称找纹理坐标 (T-Pose)", "从 PreVS 手动指定 TEXCOORD 属性名 (T-Pose)"),
+               ('EXTRA_SCATTERTEXCOORD', "从 PreVS 分散纹理坐标 (T-Pose)", "从 PreVS 多属性中的纹理坐标 (T-Pose)"),
               ],
     )
     texCoordAttribName: StringProperty(name="纹理坐标属性名", maxlen=128, default="TEXCOORD", description="纹理坐标属性名称")
@@ -54,23 +54,42 @@ class IMPORT_MESH_OT_nr(bpy.types.Operator, ImportHelper, guibase.BaseGui):
     ignoreIfRenderTargetWidthDoesNotMatchToBackBuffer: BoolProperty(name="忽略 RT 宽度不匹配", description="忽略渲染目标宽度与后备缓冲不一致的模型", default=False)
 
     normalsTab: EnumProperty(
-        name="Normal vectors",
-        description="Normal vectors",
+        name="法线向量",
+        description="法线向量设置",
         default='AUTO',
-        items=[('AUTO', "Auto", "Auto"),
-               ('DISABLED', "Don't assign normal vectors", "Don't assign normal vectors"),
-               ('MANUAL', "Manual parameters", "Manual parameters"),
+        items=[('AUTO', "自动", "自动检测法线"),
+               ('DISABLED', "禁用", "不分配法线向量"),
+               ('MANUAL', "手动", "手动设置参数"),
               ],
     )
     normalAttrCompX: IntVectorProperty(name="法线.X 属性索引/分量索引", description="法线 X 分量属性索引/分量索引", default=(1, 0), size=2, min=0, max=128, update=guibase.update_funcPostVs)
     normalAttrCompY: IntVectorProperty(name="法线.Y 属性索引/分量索引", description="法线 Y 分量属性索引/分量索引", default=(1, 1), size=2, min=0, max=128, update=guibase.update_funcPostVs)
     normalAttrCompZ: IntVectorProperty(name="法线.Z 属性索引/分量索引", description="法线 Z 分量属性索引/分量索引", default=(1, 2), size=2, min=0, max=128, update=guibase.update_funcPostVs)
 
+    drop_mode: EnumProperty(
+        name="导入模式",
+        description="拖放导入时使用的模式",
+        items=[("WORLD", "世界空间", "使用反向投影还原模型"),
+               ("TPOSE", "本地空间 T-pose", "使用原始顶点数据（推荐）")],
+        default="TPOSE",
+    )
+
+    def draw(self, context):
+        layout = self.layout
+
+        # 拖放导入模式选择
+        if self.filepath and os.path.basename(self.filepath).endswith(".nr"):
+            box = layout.box()
+            box.label(text="拖放导入: " + os.path.basename(self.filepath), icon='FILE')
+            row = box.row()
+            row.prop(self, "drop_mode", expand=True)
+
+        super().draw(context)
+
     def invoke(self, context, event):
         nrOutDir = nrtools.getNrOutputDir()
         if nrOutDir:
             self.directory = nrOutDir + "/"
-        # Apply quick settings from N-panel
         scene = context.scene
         if hasattr(scene, "nr_ignore_hud"):
             self.ignoreDepthEnableFalse = scene.nr_ignore_hud
@@ -78,9 +97,44 @@ class IMPORT_MESH_OT_nr(bpy.types.Operator, ImportHelper, guibase.BaseGui):
             self.ignoreDepthWriteEnableFalse = scene.nr_ignore_skybox
         if hasattr(scene, "nr_ignore_zprepass"):
             self.ignoreRGBWriteDisabled = scene.nr_ignore_zprepass
+
+        if self.filepath and os.path.basename(self.filepath).endswith(".nr"):
+            context.window_manager.invoke_props_dialog(self, width=420)
+            return {'RUNNING_MODAL'}
+
         wm = context.window_manager
         wm.fileselect_add(self)
         return {'RUNNING_MODAL'}
+
+    def execute(self, context):
+        # 拖放导入时根据 drop_mode 切换到 T-pose 模式
+        if self.drop_mode == "TPOSE" and self.filepath:
+            # 直接调用 T-pose 导入
+            options = {}
+            options['logger'] = __import__('nrfile', fromlist=['Logger']).Logger()
+            options['vertexLayoutTab'] = 'AUTO'
+            options['texMode'] = 'AUTO'
+            options['texCoordAttribName'] = 'TEXCOORD'
+            options['texUvComponentIdx'] = (0, 1)
+            options['texScatterU'] = (1, 0)
+            options['texScatterV'] = (1, 1)
+            options['posX'] = (0, 0)
+            options['posY'] = (0, 1)
+            options['posZ'] = (0, 2)
+            options['normalsTab'] = 'AUTO'
+            options['normalAttrCompX'] = (1, 0)
+            options['normalAttrCompY'] = (1, 1)
+            options['normalAttrCompZ'] = (1, 2)
+
+            import nrblendtools
+            import nrblendimp
+            nrblendtools.clearErrors()
+            nrblendimp.importNrFilesPreVs([self.filepath], options)
+            for e in nrblendtools.getErrors():
+                self.report({'ERROR'}, e)
+            return {'FINISHED'}
+
+        return super().execute(context)
 
 
 class IMPORT_MESH_OT_nr_prevs(bpy.types.Operator, ImportHelper, guibase.BaseGuiPreVs):
@@ -95,19 +149,19 @@ class IMPORT_MESH_OT_nr_prevs(bpy.types.Operator, ImportHelper, guibase.BaseGuiP
         name="顶点布局",
         description="顶点布局参数",
         default='AUTO',
-        items=[('AUTO', "Auto", "Position idx=(0,1,2). TexCoord by name=TEXCOORD. idx=(0,1)"),
-               ('MANUAL', "Manual", "Manual vertex layout settings"),
+        items=[('AUTO', "自动", "位置索引=(0,1,2)，纹理坐标按名称=TEXCOORD，索引=(0,1)"),
+               ('MANUAL', "手动", "手动设置顶点布局"),
               ],
     )
     texturingTab: EnumProperty(
         name="纹理参数",
         description="纹理坐标参数",
         default='AUTO',
-        items=[('AUTO', "Auto", "Auto texture coordinates"),
-               ('TEXCOORDBYNAME', "TexCoord by name", "Manual TEXCOORD name"),
-               ('SCATTERTEXCOORD', "TexCoord in multi attributes", "TexCoord in multi attributes"),
-               ('EXTRA_TEXCOORDBYNAME', "TexCoord by name from post vs (World)", "Manual TEXCOORD name from post vs (World)"),
-               ('EXTRA_SCATTERTEXCOORD', "TexCoord in multi attributes from post vs (World)", "TexCoord in multi attributes post vs (World)"),
+        items=[('AUTO', "自动", "自动纹理坐标"),
+               ('TEXCOORDBYNAME', "按名称找纹理坐标", "手动指定 TEXCOORD 属性名"),
+               ('SCATTERTEXCOORD', "分散纹理坐标", "多属性中的纹理坐标"),
+               ('EXTRA_TEXCOORDBYNAME', "从 PostVS 按名称找纹理坐标 (世界)", "从 PostVS 手动指定 TEXCOORD 属性名 (世界)"),
+               ('EXTRA_SCATTERTEXCOORD', "从 PostVS 分散纹理坐标 (世界)", "从 PostVS 多属性中的纹理坐标 (世界)"),
               ],
     )
     posX: IntVectorProperty(name="位置.X 属性索引/分量索引", description="位置 X 分量", default=(0, 0), size=2, min=0, max=128, update=guibase.update_funcPreVs)
@@ -118,12 +172,12 @@ class IMPORT_MESH_OT_nr_prevs(bpy.types.Operator, ImportHelper, guibase.BaseGuiP
     texCoordAttribName: StringProperty(name="纹理坐标属性名", maxlen=128, default="TEXCOORD", description="纹理坐标属性名称")
     texUvComponentIdx: IntVectorProperty(name="纹理 U/V 分量索引", description="纹理 U/V 分量索引 (0~3)", default=(0, 1), size=2, min=0, max=3)
     normalsTab: EnumProperty(
-        name="Normal vectors",
-        description="Normal vectors",
+        name="法线向量",
+        description="法线向量设置",
         default='AUTO',
-        items=[('AUTO', "Auto", "Auto"),
-               ('DISABLED', "Don't assign normal vectors", "Don't assign normal vectors"),
-               ('MANUAL', "Manual parameters", "Manual parameters"),
+        items=[('AUTO', "自动", "自动检测法线"),
+               ('DISABLED', "禁用", "不分配法线向量"),
+               ('MANUAL', "手动", "手动设置参数"),
               ],
     )
     normalAttrCompX: IntVectorProperty(name="法线.X 属性索引/分量索引", description="法线 X 分量属性索引/分量索引", default=(1, 0), size=2, min=0, max=128, update=guibase.update_funcPostVs)

@@ -8,10 +8,10 @@ sys.path.append(os.path.dirname(__file__))
 bl_info = {
     "name": "Ninja Ripper 2 导入工具（增强版）",
     "author": "Rustem Fasikhov (blackninja)",
-    "version": (1, 1, 2),
+    "version": (1, 1, 3),
     "blender": (2, 80, 0),
-    "location": "File > Import > Ninja Ripper 2 / View3D > Sidebar > NR",
-    "description": "导入 Ninja Ripper 2 模型，支持 N 面板快捷操作",
+    "location": "文件 > 导入 > Ninja Ripper 2 / 3D视图 > 侧边栏 > NR增强 / 拖放 .nr 文件",
+    "description": "导入 Ninja Ripper 2 模型，支持 N 面板和拖放导入",
     "warning": "",
     "category": "Import-Export",
 }
@@ -20,7 +20,6 @@ if "gui" in locals():
     importlib.reload(gui)
 
 from . import gui
-from bpy_extras.io_utils import ImportHelper
 
 
 def menu_func(self, context):
@@ -28,6 +27,17 @@ def menu_func(self, context):
 
 def menu_func_prevs(self, context):
     self.layout.operator(gui.IMPORT_MESH_OT_nr_prevs.bl_idname, text="本地空间 T-pose (.nr)")
+
+
+class NR_FH_drop(bpy.types.FileHandler):
+    bl_idname = "NR_FH_drop"
+    bl_label = "Ninja Ripper 2 拖放导入"
+    bl_import_operator = "import_mesh.nr_enhanced"
+    bl_file_extensions = ".nr"
+
+    @classmethod
+    def poll_drop(cls, context):
+        return context.area is not None
 
 
 class VIEW3D_PT_nr_enhanced_panel(bpy.types.Panel):
@@ -62,20 +72,9 @@ class VIEW3D_PT_nr_enhanced_panel(bpy.types.Panel):
         box.label(text="信息", icon='INFO')
         col = box.column()
         col.label(text="Ninja Ripper 2.0.5")
-        col.label(text="插件 v1.1.1")
+        col.label(text="插件 v1.1.3")
+        col.label(text="支持拖放 .nr 文件导入")
 
-
-
-# 拖放导入：从外部直接拖 .nr 文件到 Blender 窗口即可导入
-class NR_FH_drop(bpy.types.FileHandler):
-    bl_idname = "NR_FH_drop"
-    bl_label = "Ninja Ripper 2 拖放导入"
-    bl_import_operator = "import_mesh.nr_enhanced"
-    bl_file_extensions = ".nr"
-
-    @classmethod
-    def poll_drop(cls, context):
-        return context.area is not None
 
 classes = [
     NR_FH_drop,
