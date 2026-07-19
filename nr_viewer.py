@@ -10,12 +10,13 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 import subprocess
 import tempfile
+import threading
 
 sys.path.insert(0, os.path.dirname(__file__))
 import nrfile
 import nrtools
 
-VERSION = "1.0.1"
+VERSION = "1.0.2"
 WINDOW_TITLE = f"NR Viewer v{VERSION}"
 
 
@@ -23,7 +24,6 @@ def parse_nr(filepath):
     nr = nrfile.NRFile()
     if not nr.parse(filepath):
         return None, nr.getErrorString()
-
     meshes = []
     for mesh_idx in range(nr.getMeshCount()):
         nrmesh = nr.getMesh(mesh_idx)
@@ -193,29 +193,28 @@ class NRViewer:
         ttk.Button(btn_frame, text="导出 STL", command=lambda: self.export_as("stl")).pack(side=tk.LEFT, padx=5)
         ttk.Button(btn_frame, text="导出 PLY", command=lambda: self.export_as("ply")).pack(side=tk.LEFT, padx=5)
 
-    def _start_parse(self, filepath):
-        """Run parsing in background"""
-        self.status_label.config(text=f"正在解析: {os.path.basename(filepath)}...")
-        self.root.update_idletasks()
-        try:
-            meshes, error = parse_nr(filepath)
-        except Exception as e:
-            meshes, error = None, f"解析异常: {str(e)}"
-        self.root.after(0, self._on_parse_done, meshes, error, filepath)
-
     def load_file(self, filepath):
         if not os.path.isfile(filepath):
             return
         self.current_file = filepath
-        # Use after to let UI update before starting parse
-        self.root.after(10, self._start_parse, filepath)
+        self.status_label.config(text=f"正在解析: {os.path.basename(filepath)}...")
+        self.open_btn.config(state=tk.DISABLED)
 
-    def _on_parse_done(self, meshes, error, filepath):
+        def worker():
+            try:
+                meshes, error = parse_nr(filepath)
+            except Exception as e:
+                meshes, error = None, f"解析异常: {str(e)}"
+            self.root.after(0, lambda: self._parse_done(meshes, error, filepath))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _parse_done(self, meshes, error, filepath):
+        self.open_btn.config(state=tk.NORMAL)
         if meshes is None:
             self.status_label.config(text=f"解析失败: {error}")
             messagebox.showerror("解析失败", f"无法解析文件:\n{error}")
             return
-
         self.meshes = meshes
         total_v = sum(m['verts'] for m in meshes)
         total_f = sum(m['faces'] for m in meshes)
