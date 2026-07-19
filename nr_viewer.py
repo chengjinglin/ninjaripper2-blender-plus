@@ -12,7 +12,11 @@ import subprocess
 import tempfile
 import threading
 
-sys.path.insert(0, os.path.dirname(__file__))
+# PyInstaller support: locate bundled files
+if getattr(sys, "frozen", False):
+    sys.path.insert(0, sys._MEIPASS)
+else:
+    sys.path.insert(0, os.path.dirname(__file__))
 import nrfile
 import nrtools
 
